@@ -42,6 +42,23 @@ local function to_position_params(item)
   }
 end
 
+---Extract the inner item CallHierarchyCall or return item if passed TypeHierarchyItem
+---@param item lsp.CallHierarchyIncomingCall | lsp.CallHierarchyOutgoingCall | lsp.TypeHierarchyItem
+---@return lsp.CallHierarchyItem | lsp.TypeHierarchyItem
+local function extract_inner(item)
+  local mode = assert(state.mode())
+  if mode:is_call() then
+    local direction = assert(state.direction())
+    if direction:is_incoming() then
+      return item.from
+    else
+      return item.to
+    end
+  else
+    return item
+  end
+end
+
 ---Find the children of this entry. This always makes a call to the LSP and so should
 ---be guarded by a check that the entry has not yet been searched
 ---@async
@@ -50,12 +67,11 @@ end
 function CacheEntry:find_children(each_cb, final_cb)
   assert(self.searched == "No")
   self.searched = "Pending"
-  local direction = assert(state.direction())
 
-  ---@param calls lsp.CallHierarchyIncomingCall[] | lsp.CallHierarchyOutgoingCall[]
-  local add = function(calls)
-    for _, call in ipairs(calls) do
-      local inner = direction:is_incoming() and call.from or call.to
+  ---@param items lsp.CallHierarchyIncomingCall[] | lsp.CallHierarchyOutgoingCall[] | lsp.TypeHierarchyItem[]
+  local add = function(items)
+    for _, item in ipairs(items) do
+      local inner = extract_inner(item)
       local location = to_position_params(inner)
       local child_entry = cache.get(location)
       if not child_entry then
@@ -63,7 +79,7 @@ function CacheEntry:find_children(each_cb, final_cb)
         cache.add(child_entry)
       end
       table.insert(self.children, child_entry)
-      each_cb(call, child_entry)
+      each_cb(item, child_entry)
     end
   end
 

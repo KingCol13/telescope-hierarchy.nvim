@@ -116,12 +116,14 @@ function Node:sort_children()
 
   table.sort(self.children, cmp)
 end
+
 ---Search the current node
 ---It will do nothing if the current node has already been searched
 ---@async
 ---@param callback fun(node: Node, pending: boolean | nil) Function to be run once all children have been processed
 function Node:search(callback)
   assert(self.cache.searched == "No")
+  local mode = assert(state.mode())
   local direction = assert(state.direction())
   local child_added = false
 
@@ -132,14 +134,30 @@ function Node:search(callback)
     local last_char = -1
     local inner
     local uri
-    if direction:is_incoming() then
-      inner = call.from
-      uri = inner.uri
+    -- TODO: this ranges is probably wrong for type hierarchy
+    -- fromRanges is not present for TypeHierarchyItem
+    -- so I've just hacked it to set ranges
+    -- as an array of call.selectionRange
+    local ranges
+    if mode:is_call() then
+      if direction:is_incoming() then
+        inner = call.from
+        uri = inner.uri
+      else
+        inner = call.to
+        uri = self.cache.location.textDocument.uri
+      end
+      ranges = call.fromRanges
     else
-      inner = call.to
-      uri = self.cache.location.textDocument.uri
+      if direction:is_super() then
+        uri = call.uri
+      else
+        uri = self.cache.location.textDocument.uri
+      end
+      inner = call
+      ranges = { call.selectionRange }
     end
-    for _, range in ipairs(call.fromRanges) do
+    for _, range in ipairs(ranges) do
       -- Check for duplicate ranges from LSP
       -- Assumes the duplicates are sequential. Would need to do more work if they are unordered
       if range.start.line ~= last_line or range.start.character ~= last_char then
