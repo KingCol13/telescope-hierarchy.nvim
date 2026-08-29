@@ -149,11 +149,7 @@ function Node:search(callback)
       end
       ranges = call.fromRanges
     else
-      if direction:is_super() then
-        uri = call.uri
-      else
-        uri = self.cache.location.textDocument.uri
-      end
+      uri = call.uri
       inner = call
       ranges = { call.selectionRange }
     end
